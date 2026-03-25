@@ -1,0 +1,28 @@
+# 配置文件（含密钥）
+config.yaml
+!config.example.yaml
+
+# 数据文件
+*.db
+*.jsonl
+*.csv
+*.log
+data/
+
+# 运行时状态
+alert_state.json
+alert_retry.json
+alert_log.txt
+daily_assets.json
+market_data_cache.json
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# IDE
+.vscode/
+.idea/

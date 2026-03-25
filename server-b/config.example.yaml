@@ -1,0 +1,6 @@
+# Server B 配置模板
+# 复制为 config.yaml 并填入真实值
+
+server_a:
+  url: "http://YOUR_SERVER_A_IP:5000/api/remote/update_market_data"
+  token: "your_data_sync_token"

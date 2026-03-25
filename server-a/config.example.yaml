@@ -1,0 +1,46 @@
+# Server A 配置模板
+# 复制为 config.yaml 并填入真实值
+
+binance:
+  api_key: ""
+  api_secret: ""
+  papi_base_url: "https://papi.binance.com"
+
+borrow:
+  api_key: ""
+  api_secret: ""
+
+bitget:
+  api_key: ""
+  api_secret: ""
+  passphrase: ""
+
+mexc:
+  api_key: ""
+  api_secret: ""
+
+gate:
+  api_key: ""
+  api_secret: ""
+
+aster:
+  api_key: ""
+  api_secret: ""
+
+tokens:
+  report_token: "your_report_token"
+  remote_access_token: "your_remote_access_token"
+  remote_data_token: "your_data_sync_token"
+
+bark_keys:
+  funding_admin: ""
+  premium_trader: ""
+  premium_trader_X: ""
+  premium_trader_D: ""
+  premium_trader_test: ""
+
+portfolio:
+  gps_quantity: 0
+
+paths:
+  daily_assets: "daily_assets.json"

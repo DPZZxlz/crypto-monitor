@@ -1,0 +1,1450 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <title>交易看板</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* --- 自定义样式开始 --- */
+        /* 涨幅过高 - 蓝色调 */
+        .highlight-row {
+            background-color: #dce6f7 !important;
+        }
+
+        .highlight-row:hover {
+            background-color: #c5d6f0 !important;
+        }
+
+        /* 预估费用为负（支出）- 粉红色调 */
+        .fee-negative-row {
+            background-color: #ffcccc !important;
+        }
+
+        .fee-negative-row:hover {
+            background-color: #ffaaaa !important;
+        }
+
+        th.sortable {
+            position: relative;
+            padding-right: 20px;
+        }
+
+        th.sortable:after {
+            content: '';
+            position: absolute;
+            right: 5px;
+            top: 50%;
+            transform: translateY(-50%);
+            opacity: 0.5;
+            font-size: 12px;
+        }
+
+        th.sortable.active-sort:after {
+            opacity: 1;
+        }
+
+        th.sortable[data-sort-dir="asc"]:after {
+            content: ' ▲';
+        }
+
+        th.sortable[data-sort-dir="desc"]:after {
+            content: ' ▼';
+        }
+
+        .text-green {
+            color: #00b894;
+            font-weight: bold;
+        }
+
+        .text-red {
+            color: #d63031;
+            font-weight: bold;
+        }
+
+        /* 涨幅预警高亮样式 - 分级边框 */
+        .change-warning-10 {
+            border-left: 4px solid #f1c40f !important;
+            /* 黄色 - 10%+ */
+        }
+
+        .change-warning-30 {
+            border-left: 4px solid #e67e22 !important;
+            /* 橙色 - 30%+ */
+        }
+
+        .change-warning-50 {
+            border-left: 4px solid #e74c3c !important;
+            /* 红色 - 50%+ */
+            animation: pulse-border 1.5s infinite;
+        }
+
+        @keyframes pulse-border {
+
+            0%,
+            100% {
+                border-left-color: #e74c3c;
+            }
+
+            50% {
+                border-left-color: #c0392b;
+            }
+        }
+
+        .spot-badge {
+            display: inline-block;
+            background-color: #20bf6b;
+            color: white;
+            font-size: 10px;
+            font-weight: bold;
+            padding: 1px 5px;
+            border-radius: 4px;
+            margin-left: 5px;
+            vertical-align: middle;
+            cursor: help;
+        }
+
+        /* 质押异常持仓全局提示 - 浮动置顶 */
+        #staking-alert-panel {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 9999;
+            border-bottom: 3px solid #c0392b;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.3);
+            background: #fff;
+            max-height: 40vh;
+            overflow-y: auto;
+        }
+        #staking-alert-panel .alert-header {
+            background: #e74c3c;
+            color: #fff;
+            padding: 6px 16px;
+            font-weight: bold;
+            font-size: 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+        }
+        #staking-alert-panel table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+        #staking-alert-panel th {
+            background: #ffeaea;
+            padding: 6px 10px;
+            text-align: left;
+            font-weight: 600;
+            color: #c0392b;
+        }
+        #staking-alert-panel td {
+            padding: 6px 10px;
+            border-top: 1px solid #f0d0d0;
+        }
+        #staking-alert-panel tr {
+            background: #fff5f5;
+        }
+
+        /* 紧急确认弹窗 */
+        #critical-alert-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.6);
+            z-index: 99999;
+            justify-content: center;
+            align-items: center;
+        }
+        #critical-alert-overlay.active {
+            display: flex;
+        }
+        #critical-alert-box {
+            background: #fff;
+            border: 3px solid #c0392b;
+            border-radius: 12px;
+            padding: 0;
+            max-width: 520px;
+            width: 90%;
+            box-shadow: 0 8px 30px rgba(0,0,0,0.4);
+            animation: shake 0.4s ease-in-out;
+        }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-8px); }
+            40% { transform: translateX(8px); }
+            60% { transform: translateX(-4px); }
+            80% { transform: translateX(4px); }
+        }
+        #critical-alert-box .modal-header {
+            background: #c0392b;
+            color: #fff;
+            padding: 12px 20px;
+            font-size: 18px;
+            font-weight: bold;
+            border-radius: 9px 9px 0 0;
+        }
+        #critical-alert-box .modal-body {
+            padding: 20px;
+            font-size: 15px;
+            line-height: 1.8;
+            max-height: 50vh;
+            overflow-y: auto;
+        }
+        #critical-alert-box .modal-body .alert-item {
+            padding: 8px 12px;
+            margin-bottom: 8px;
+            background: #fff5f5;
+            border-left: 4px solid #e74c3c;
+            border-radius: 4px;
+        }
+        #critical-alert-box .modal-footer {
+            padding: 12px 20px;
+            text-align: center;
+            border-top: 1px solid #eee;
+        }
+        #critical-alert-box .modal-footer button {
+            padding: 10px 40px;
+            background: #c0392b;
+            color: #fff;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        #critical-alert-box .modal-footer button:hover {
+            background: #a93226;
+        }
+
+        /* --- 自定义样式结束 --- */
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            padding: 20px;
+            background: #f5f6fa;
+            color: #333;
+        }
+
+        h1,
+        h2 {
+            color: #2f3640;
+        }
+
+        #cards {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .card {
+            background: #fff;
+            border-radius: 10px;
+            padding: 15px 20px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);
+            flex: 1;
+            min-width: 180px;
+            transition: transform 0.2s;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+        }
+
+        .card h3 {
+            margin: 0 0 10px 0;
+            font-size: 16px;
+            color: #555;
+        }
+
+        .card p {
+            font-size: 20px;
+            margin: 0;
+            font-weight: bold;
+            color: #1e90ff;
+        }
+
+        .tab-btns {
+            margin-bottom: 20px;
+        }
+
+        .tab-btn {
+            padding: 8px 16px;
+            margin-right: 10px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            background: #ddd;
+        }
+
+        .tab-btn.active {
+            background: #1e90ff;
+            color: #fff;
+        }
+
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            background: #fff;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);
+        }
+
+        th,
+        td {
+            padding: 10px;
+            text-align: center;
+            font-size: 14px;
+        }
+
+        th {
+            background: #1e90ff;
+            color: #fff;
+            position: sticky;
+            top: 0;
+            z-index: 1;
+        }
+
+        tr:nth-child(even) {
+            background: #f7f9fc;
+        }
+
+        tr:hover {
+            background: #dcdde1;
+        }
+
+        th.sortable {
+            cursor: pointer;
+            user-select: none;
+        }
+
+        canvas {
+            background: #fff;
+            border-radius: 10px;
+            padding: 10px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);
+        }
+
+        .funding-table-container {
+            overflow-x: auto;
+            cursor: grab;
+            margin-bottom: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);
+            /* Removed max-height to fix row cutoff */
+        }
+
+        .funding-table {
+            white-space: nowrap;
+            min-width: 100%;
+            border-collapse: separate;
+            /* Required for sticky to work reliably */
+            border-spacing: 0;
+            overflow: visible;
+            /* Override global table overflow:hidden */
+        }
+
+        .funding-table th,
+        .funding-table td {
+            min-width: 80px;
+        }
+
+        /* 固定首列样式 */
+        .funding-table th:first-child,
+        .funding-table td:first-child {
+            position: sticky;
+            left: 0;
+            z-index: 2;
+            background: #1e90ff;
+            color: #fff;
+        }
+
+        .funding-table td:first-child {
+            background: #fff;
+            color: #333;
+            font-weight: bold;
+            border-right: 2px solid #ddd;
+        }
+
+        .funding-table tr:nth-child(even) td:first-child {
+            background: #f7f9fc;
+        }
+
+        .funding-table tr:hover td:first-child {
+            background: #dcdde1;
+        }
+
+        /* 固定表头样式 */
+        .funding-table thead th {
+            position: sticky;
+            top: 0;
+            z-index: 3;
+        }
+
+        .funding-table thead th:first-child {
+            z-index: 4;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        .view-switcher {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .view-btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            background: #ddd;
+            font-size: 16px;
+            font-weight: bold;
+        }
+
+        .view-btn.active {
+            background: #1e90ff;
+            color: #fff;
+        }
+
+        .view-content {
+            width: 100%;
+        }
+
+        /* 分页控件样式 */
+        .pagination-controls {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 10px;
+            margin-top: 10px;
+            padding: 10px;
+            background: #fff;
+            border-radius: 8px;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05);
+        }
+
+        .pagination-controls button {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            background: #1e90ff;
+            color: #fff;
+            font-weight: bold;
+            transition: background 0.2s;
+        }
+
+        .pagination-controls button:hover:not(:disabled) {
+            background: #0d7ddb;
+        }
+
+        .pagination-controls button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
+        .pagination-controls span {
+            font-size: 14px;
+            color: #555;
+        }
+
+        @media (max-width:768px) {
+            #cards {
+                flex-direction: column;
+            }
+
+            table,
+            canvas {
+                overflow-x: auto;
+                display: block;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div id="staking-alert-panel">
+        <div class="alert-header">
+            <span>⚠ 持仓异常</span>
+        </div>
+        <table>
+            <thead>
+                <tr>
+                    <th>合约</th>
+                    <th>方向</th>
+                    <th>持仓价值</th>
+                    <th>资金费率</th>
+                    <th>预估费用</th>
+                    <th>溢价指数</th>
+                    <th>异常原因</th>
+                </tr>
+            </thead>
+            <tbody id="staking-alert-tbody"></tbody>
+        </table>
+    </div>
+    <!-- 紧急确认弹窗 -->
+    <div id="critical-alert-overlay">
+        <div id="critical-alert-box">
+            <div class="modal-header">🚨 紧急风险警报</div>
+            <div class="modal-body" id="critical-alert-body"></div>
+            <div class="modal-footer">
+                <button onclick="acknowledgeCriticalAlert()">我已知晓，确认</button>
+            </div>
+        </div>
+    </div>
+    <h1>交易看板</h1>
+
+    <div class="view-switcher" style="margin-bottom: 20px;">
+        <button class="view-btn active" data-view="trading">交易看板</button>
+        <button class="view-btn" data-view="diff-monitor">价差监控</button>
+    </div>
+
+    <div id="trading-view" class="view-content">
+        <div id="cards"></div>
+        <h2 style="margin-top: 30px;">📈 总资产净值图</h2>
+        <div id="assetChartContainer">
+            <canvas id="dailyAssetChart" width="1000" height="400"></canvas>
+        </div>
+        <div class="tab-btns">
+            <button class="tab-btn active" data-tab="staking">质押</button>
+            <button class="tab-btn" data-tab="arbitrage">套利</button>
+        </div>
+        <div id="staking" class="tab-content active">
+            <h2>质押持仓明细</h2>
+            <table class="positions-table">
+                <thead>
+                    <tr>
+                        <th>合约</th>
+                        <th class="sortable" data-sort-key="涨幅预警">涨幅预警</th>
+                        <th>方向</th>
+                        <th class="sortable" data-sort-key="开仓金额">开仓金额</th>
+                        <th class="sortable" data-sort-key="持仓价值">持仓价值</th>
+                        <th>资金费率</th>
+                        <th>预估费用</th>
+                        <th>结算时间</th>
+                        <th>资金比例</th>
+                        <th>持仓数量</th>
+                        <th>开仓价</th>
+                        <th>标记价格</th>
+                        <th>初始保证金</th>
+                        <th>维持保证金</th>
+                        <th class="sortable active-sort" data-sort-key="未实现盈亏" data-sort-dir="desc">未实现盈亏</th>
+                        <th class="sortable" data-sort-key="ADL">ADL</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+            <h2>质押资金费率累计折线图</h2>
+            <canvas id="stakingChart" width="800" height="300"></canvas>
+            <h2>质押每日资金费率明细</h2>
+            <div class="funding-table-container" id="staking-funding-container">
+                <table class="funding-table">
+                    <thead>
+                        <tr class="funding-header">
+                            <th>日期</th>
+                            <th>当日总收支</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+            <div class="pagination-controls" id="staking-pagination">
+                <button id="staking-prev-btn">上一页</button>
+                <span id="staking-page-info">第 1 页</span>
+                <button id="staking-next-btn">下一页</button>
+            </div>
+        </div>
+        <div id="arbitrage" class="tab-content">
+            <h2>套利持仓明细</h2>
+            <table class="positions-table">
+                <thead>
+                    <tr>
+                        <th>合约</th>
+                        <th class="sortable" data-sort-key="涨幅预警">涨幅预警</th>
+                        <th>方向</th>
+                        <th class="sortable" data-sort-key="开仓金额">开仓金额</th>
+                        <th class="sortable" data-sort-key="持仓价值">持仓价值</th>
+                        <th>资金费率</th>
+                        <th>预估费用</th>
+                        <th>结算时间</th>
+                        <th>资金比例</th>
+                        <th>持仓数量</th>
+                        <th>开仓价</th>
+                        <th>标记价格</th>
+                        <th>初始保证金</th>
+                        <th>维持保证金</th>
+                        <th class="sortable active-sort" data-sort-key="未实现盈亏" data-sort-dir="desc">未实现盈亏</th>
+                        <th class="sortable" data-sort-key="ADL">ADL</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+            <h2>套利资金费率累计折线图</h2>
+            <canvas id="arbitrageChart" width="800" height="300"></canvas>
+            <h2>套利每日资金费率明细</h2>
+            <div class="funding-table-container" id="arbitrage-funding-container">
+                <table class="funding-table">
+                    <thead>
+                        <tr class="funding-header">
+                            <th>日期</th>
+                            <th>当日总收支</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+            <div class="pagination-controls" id="arbitrage-pagination">
+                <button id="arbitrage-prev-btn">上一页</button>
+                <span id="arbitrage-page-info">第 1 页</span>
+                <button id="arbitrage-next-btn">下一页</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="diff-monitor-view" class="view-content" style="display: none;">
+        <h2>价差监控</h2>
+        <div style="margin-bottom: 15px;">
+            <input type="text" id="diff-monitor-search" placeholder="搜索合约 (输入 symbol，如 BTC、ETH...)"
+                style="padding: 8px 12px; border: 1px solid #ddd; border-radius: 5px; width: 300px; font-size: 14px;" />
+            <button id="diff-monitor-search-btn"
+                style="padding: 8px 16px; margin-left: 8px; border: none; border-radius: 5px; background: #1e90ff; color: #fff; cursor: pointer; font-size: 14px;">搜索</button>
+            <button id="diff-monitor-clear-btn"
+                style="padding: 8px 16px; margin-left: 8px; border: none; border-radius: 5px; background: #ddd; color: #333; cursor: pointer; font-size: 14px;">清除</button>
+        </div>
+        <table class="diff-monitor-table">
+            <thead>
+                <tr>
+                    <th style="position: relative; cursor: help;" title="点击表格中的合约名称可以快速搜索">合约<span
+                            style="font-size: 10px; color: #999; margin-left: 5px;" title="点击表格中的合约可搜索">🔍</span></th>
+                    <th>价格指数</th>
+                    <th>合约价格</th>
+
+                    <!-- 原有的溢价指数 -->
+                    <th class="sortable active-sort" data-sort-key="溢价指数" data-sort-dir="asc" style="cursor: pointer;"
+                        title="点击切换升序/降序">溢价指数 (%)</th>
+
+                    <!-- 合约价值 & 风险金 -->
+                    <th class="sortable" data-sort-key="合约价值" style="cursor: pointer;">合约价值 (OI)</th>
+                    <th class="sortable" data-sort-key="风险金" style="cursor: pointer;">风险金</th>
+
+                    <!-- 风险系数表头 -->
+                    <th class="sortable" data-sort-key="risk_coefficient" style="cursor: pointer;"
+                        title="计算公式: (OI / 风险金) - 1">风险系数 (OI/风)</th>
+
+                    <th>ADL</th>
+                </tr>
+            </thead>
+            <tbody id="diff-monitor-tbody"></tbody>
+        </table>
+    </div>
+
+    <script>
+        const symbolColors = {};
+        let currentData = { '质押': { 持仓: [] }, '套利': { 持仓: [] } };
+        let sortState = {
+            'staking': { key: '未实现盈亏', dir: 'desc' },
+            'arbitrage': { key: '未实现盈亏', dir: 'desc' }
+        };
+
+        // 分页状态
+        const ROWS_PER_PAGE = 10;
+        let fundingTableData = {
+            'staking': { allRows: [], currentPage: 1, totalPages: 1, sortedSymbols: [] },
+            'arbitrage': { allRows: [], currentPage: 1, totalPages: 1, sortedSymbols: [] }
+        };
+
+        function getRandomColor() {
+            return '#' + Math.floor(Math.random() * 16777215).toString(16).padStart(6, '0');
+        }
+        function sortSymbols(symbols) {
+            const zh = [], num = [], en = [];
+            symbols.forEach(s => {
+                const c = s.charAt(0);
+                if (/[^\x00-\x7F]/.test(c)) zh.push(s);
+                else if (/\d/.test(c)) num.push(s);
+                else en.push(s);
+            });
+            zh.sort((a, b) => a.localeCompare(b, 'zh'));
+            num.sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+            en.sort((a, b) => a.localeCompare(b));
+            return [...zh, ...num, ...en];
+        }
+
+        // 数值格式化：超过百万显示 M，超过一千显示 K
+        function formatBigNumber(num) {
+            if (num === undefined || num === null || num === '') return '--';
+            num = parseFloat(num);
+            if (isNaN(num)) return '--';
+
+            if (Math.abs(num) >= 1000000) {
+                return (num / 1000000).toFixed(2) + ' M';
+            } else if (Math.abs(num) >= 1000) {
+                return (num / 1000).toFixed(2) + ' K';
+            }
+            return num.toFixed(2);
+        }
+
+        // 视图切换
+        document.querySelectorAll('.view-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.view-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                const view = btn.dataset.view;
+
+                document.querySelectorAll('.view-content').forEach(vc => vc.style.display = 'none');
+
+                if (view === 'trading') {
+                    document.getElementById('trading-view').style.display = 'block';
+                } else if (view === 'diff-monitor') {
+                    document.getElementById('diff-monitor-view').style.display = 'block';
+                    fetchDiffMonitorData();
+                }
+            });
+        });
+
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                const tab = btn.dataset.tab;
+                document.querySelectorAll('.tab-content').forEach(tc => tc.classList.remove('active'));
+                document.getElementById(tab).classList.add('active');
+            });
+        });
+
+        // ==========================================
+        // 原有函数保持不变
+        // ==========================================
+
+        async function renderDailyAssetChart() {
+            const API_URL = "/api/asset_history";
+            const ctx = document.getElementById('dailyAssetChart').getContext('2d');
+            try {
+                const res = await fetch(API_URL);
+                const data = await res.json();
+                const labels = data.labels || [];
+                const values = data.values || [];
+                if (labels.length === 0) return;
+                const shortLabels = labels.map(label => label.split(' ')[0]);
+                if (window.dailyAssetChartObj) window.dailyAssetChartObj.destroy();
+                window.dailyAssetChartObj = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: shortLabels,
+                        datasets: [{
+                            label: '总资产 (USDT)',
+                            data: values,
+                            borderColor: '#1e90ff',
+                            backgroundColor: 'rgba(30, 144, 255, 0.2)',
+                            fill: 'origin',
+                            tension: 0.2,
+                            pointRadius: 3
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            x: { title: { display: true, text: '日期' }, ticks: { maxTicksLimit: 15 } },
+                            y: { title: { display: true, text: '净值 (USDT)' }, beginAtZero: false, ticks: { callback: function (value) { return value.toLocaleString(); } } }
+                        },
+                        plugins: { legend: { display: false } }
+                    }
+                });
+            } catch (error) { console.error("加载总资产净值图失败:", error); }
+        }
+
+        function safe_float(v) { return parseFloat(v) || 0; }
+
+        // ====== 持仓异常全局检测（质押+套利） ======
+        // ====== 紧急确认弹窗逻辑 ======
+        // key = "SYMBOL:reason"，已确认的不再弹出（页面刷新后重置）
+        const criticalAlertAcked = new Set();
+        const criticalAlertQueue = [];
+        let criticalAlertShowing = false;
+
+        function showNextCriticalAlert() {
+            if (criticalAlertQueue.length === 0) {
+                criticalAlertShowing = false;
+                document.getElementById('critical-alert-overlay').classList.remove('active');
+                return;
+            }
+            criticalAlertShowing = true;
+            const items = criticalAlertQueue.splice(0, criticalAlertQueue.length);
+            const body = document.getElementById('critical-alert-body');
+            body.innerHTML = items.map(item => {
+                criticalAlertAcked.add(item.key);
+                return `<div class="alert-item">
+                    <b>${item.symbol}</b> — ${item.reason}<br>
+                    <span style="color:#666;font-size:13px;">${item.detail}</span>
+                </div>`;
+            }).join('');
+            document.getElementById('critical-alert-overlay').classList.add('active');
+        }
+
+        function acknowledgeCriticalAlert() {
+            criticalAlertShowing = false;
+            document.getElementById('critical-alert-overlay').classList.remove('active');
+            // 如果在确认期间又有新的紧急警报入队，继续弹
+            if (criticalAlertQueue.length > 0) {
+                setTimeout(showNextCriticalAlert, 300);
+            }
+        }
+
+        function checkCriticalAlerts(allPositions, diffData) {
+            const premiumMap = {};
+            (diffData || []).forEach(item => {
+                if (item.is_staking) {
+                    premiumMap[item.合约] = item.溢价指数;
+                }
+            });
+
+            const newItems = [];
+            (allPositions || []).forEach(p => {
+                const fundingRate = safe_float(p.资金费率);
+                const premium = premiumMap[p.合约] ?? null;
+                const symbol = p.合约.replace(/USDT$/, '');
+
+                // 资金费率 < -1%
+                if (fundingRate < -0.01) {
+                    const key = symbol + ':费率';
+                    if (!criticalAlertAcked.has(key)) {
+                        newItems.push({
+                            key,
+                            symbol,
+                            reason: '资金费率严重异常',
+                            detail: `当前费率: ${(fundingRate * 100).toFixed(4)}%（阈值: -1%）`
+                        });
+                    }
+                }
+
+                // 溢价指数 < -5%（质押币种）
+                if (premium !== null && premium < -5.0) {
+                    const key = symbol + ':溢价';
+                    if (!criticalAlertAcked.has(key)) {
+                        newItems.push({
+                            key,
+                            symbol,
+                            reason: '溢价指数严重异常',
+                            detail: `当前溢价: ${premium.toFixed(2)}%（阈值: -5%）`
+                        });
+                    }
+                }
+            });
+
+            if (newItems.length > 0) {
+                criticalAlertQueue.push(...newItems);
+                if (!criticalAlertShowing) {
+                    showNextCriticalAlert();
+                }
+            }
+        }
+
+        function checkPositionAlerts(allPositions, diffData) {
+            const premiumMap = {};
+            (diffData || []).forEach(item => {
+                if (item.is_staking) {
+                    premiumMap[item.合约] = item.溢价指数;
+                }
+            });
+
+            const alertRows = [];
+
+            (allPositions || []).forEach(p => {
+                const reasons = [];
+                const fundingRate = safe_float(p.资金费率);
+                const estFee = safe_float(p.预估资金费用);
+                const premium = premiumMap[p.合约] ?? null;
+
+                // 条件 1：资金费率 < -0.15%
+                if (fundingRate < -0.0015) {
+                    reasons.push('费率异常');
+                }
+
+                // 条件 2：溢价指数 < -2%（质押币种）
+                if (premium !== null && premium < -2.0) {
+                    reasons.push('溢价报警');
+                }
+
+                // 条件 3：预估费用为负（支出）
+                if (estFee < 0) {
+                    reasons.push('费用支出');
+                }
+
+                if (reasons.length > 0) {
+                    alertRows.push({
+                        symbol: p.合约.replace(/USDT$/, ''),
+                        direction: p.方向,
+                        posValue: safe_float(p.持仓价值).toFixed(2),
+                        fundingRate: (fundingRate * 100).toFixed(4) + '%',
+                        estFee: safe_float(p.预估资金费用).toFixed(2),
+                        premium: premium !== null ? premium.toFixed(2) + '%' : '--',
+                        reasons: reasons.join(', ')
+                    });
+                }
+            });
+
+            const panel = document.getElementById('staking-alert-panel');
+            const tbody = document.getElementById('staking-alert-tbody');
+
+            if (alertRows.length > 0) {
+                tbody.innerHTML = alertRows.map(r => `
+                    <tr>
+                        <td><b>${r.symbol}</b></td>
+                        <td>${r.direction}</td>
+                        <td>${r.posValue}</td>
+                        <td class="text-red">${r.fundingRate}</td>
+                        <td>${r.estFee}</td>
+                        <td class="text-red">${r.premium}</td>
+                        <td style="color:#c0392b;font-weight:bold;">${r.reasons}</td>
+                    </tr>
+                `).join('');
+                panel.style.display = 'block';
+                requestAnimationFrame(() => {
+                    document.body.style.paddingTop = panel.offsetHeight + 'px';
+                });
+            } else {
+                panel.style.display = 'none';
+                document.body.style.paddingTop = '0px';
+            }
+
+            // 紧急弹窗检测
+            checkCriticalAlerts(allPositions, diffData);
+        }
+
+        function renderPositionsTable(type, positionsData) {
+            const tabId = type === '质押' ? 'staking' : 'arbitrage';
+            const state = sortState[tabId];
+            const positions = positionsData.map(p => {
+                const newP = { ...p, 合约: p.合约.replace(/USDT$/, ''), 资金比例: 1000000 > 0 ? p.开仓金额 / 1000000 : 0 };
+                // 计算涨幅预警: (标记价格 / 开仓价 - 1) * 100
+                newP.涨幅预警 = ((newP.标记价格 / newP.开仓价 - 1) * 100);
+                newP.isHighlighted = newP.标记价格 > newP.开仓价 * 1.5;
+                newP.isFeeNegative = safe_float(newP.预估资金费用) < 0;
+                return newP;
+            });
+
+            positions.sort((a, b) => {
+                if (a.isFeeNegative && !b.isFeeNegative) return -1;
+                if (!a.isFeeNegative && b.isFeeNegative) return 1;
+                if (a.isHighlighted && !b.isHighlighted) return -1;
+                if (!a.isHighlighted && b.isHighlighted) return 1;
+                const valA = a[state.key];
+                const valB = b[state.key];
+                let comparison = 0;
+                if (valA > valB) comparison = 1;
+                else if (valA < valB) comparison = -1;
+                return state.dir === 'asc' ? comparison : comparison * -1;
+            });
+
+            const tbody = document.querySelector(`#${tabId} .positions-table tbody`);
+            tbody.innerHTML = '';
+
+            positions.forEach(p => {
+                const tr = document.createElement('tr');
+
+                // 原有的高亮逻辑
+                if (p.isFeeNegative) tr.classList.add('fee-negative-row');
+                if (p.isHighlighted) tr.classList.add('highlight-row');
+
+                // 涨幅预警高亮逻辑：分级边框样式
+                const changePercent = p.涨幅预警;
+                if (changePercent >= 50) {
+                    tr.classList.add('change-warning-50');
+                } else if (changePercent >= 30) {
+                    tr.classList.add('change-warning-30');
+                } else if (changePercent >= 10) {
+                    tr.classList.add('change-warning-10');
+                }
+
+                const ratePercent = (safe_float(p.资金费率) * 100).toFixed(4) + '%';
+                const estFee = safe_float(p.预估资金费用);
+                let feeClass = '', feeDisplay = estFee.toFixed(2);
+                if (estFee > 0) { feeClass = 'text-green'; feeDisplay = '+' + feeDisplay; }
+                else if (estFee < 0) { feeClass = 'text-red'; }
+                const nextTime = p.下次结算时间 || '--';
+                let spotBadgeHtml = '';
+                if (p.has_spot === true) {
+                    spotBadgeHtml = `<span class="spot-badge" style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%);">S</span>`;
+                }
+
+                // 涨幅预警样式逻辑
+                let changeClass = '';
+                let changeStyle = '';
+                let warningIcon = '';
+
+                // 根据涨幅设置颜色、样式和图标
+                if (changePercent >= 50) {
+                    changeClass = 'text-red';
+                    changeStyle = 'font-weight: bold; font-size: 16px;';
+                    warningIcon = '🔥';
+                } else if (changePercent >= 30) {
+                    changeClass = 'text-red';
+                    changeStyle = 'font-weight: bold;';
+                    warningIcon = '⚠️⚠️';
+                } else if (changePercent >= 10) {
+                    changeClass = 'text-red';
+                    warningIcon = '⚠️';
+                } else if (changePercent > 0) {
+                    changeClass = 'text-green';
+                } else {
+                    changeClass = 'text-green';
+                }
+
+                const changeDisplay = warningIcon + ' ' + (changePercent > 0 ? '+' : '') + Math.round(changePercent) + '%';
+
+                tr.innerHTML = `
+            <td style="position: relative; text-align: center; padding-right: 25px;">${p.合约} ${spotBadgeHtml}</td>
+            <td class="${changeClass}" style="${changeStyle}">${changeDisplay}</td>
+            <td>${p.方向}</td>
+            <td>${p.开仓金额.toFixed(2)}</td>
+            <td>${p.持仓价值 ? p.持仓价值.toFixed(2) : '-'}</td>
+            <td>${ratePercent}</td>
+            <td class="${feeClass}">${feeDisplay}</td>
+            <td style="font-size:12px; color:#666;">${nextTime}</td>
+            <td>${(p.资金比例 * 100).toFixed(2)}%</td>
+            <td>${Math.abs(p.持仓数量)}</td>
+            <td>${p.开仓价.toFixed(7)}</td>
+            <td>${p.标记价格.toFixed(7)}</td>
+            <td>${p.初始保证金.toFixed(2)}</td>
+            <td>${p.维持保证金.toFixed(2)}</td>
+            <td>${p.未实现盈亏.toFixed(2)}</td>
+            <td>${p.ADL || 'N/A'}</td>`;
+                tbody.appendChild(tr);
+            });
+
+            const headers = document.querySelectorAll(`#${tabId} .positions-table th[data-sort-key]`);
+            headers.forEach(th => {
+                th.classList.remove('active-sort');
+                th.removeAttribute('data-sort-dir');
+                if (th.getAttribute('data-sort-key') === state.key) {
+                    th.classList.add('active-sort');
+                    th.setAttribute('data-sort-dir', state.dir);
+                }
+            });
+        }
+
+        // 渲染分页后的资金费率表格
+        function renderFundingTablePage(tabId) {
+            const state = fundingTableData[tabId];
+            const dailyTbody = document.querySelector(`#${tabId} .funding-table tbody`);
+            dailyTbody.innerHTML = '';
+
+            const start = (state.currentPage - 1) * ROWS_PER_PAGE;
+            const end = Math.min(start + ROWS_PER_PAGE, state.allRows.length);
+            const pageRows = state.allRows.slice(start, end);
+
+            pageRows.forEach(([day, dayData]) => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `<td>${day}</td>`;
+                let total = 0;
+                // 先计算当日总收支
+                state.sortedSymbols.forEach(sym => {
+                    total += safe_float(dayData[sym]);
+                });
+                // 先插入总收支列
+                tr.insertAdjacentHTML('beforeend', `<td style="background-color: #e8f5e9;">${total.toFixed(6)}</td>`);
+
+                // 再插入各币种数据
+                state.sortedSymbols.forEach(sym => {
+                    const val = safe_float(dayData[sym]);
+                    tr.insertAdjacentHTML('beforeend', `<td>${val.toFixed(6)}</td>`);
+                });
+                dailyTbody.appendChild(tr);
+            });
+
+            // 更新分页信息
+            document.getElementById(`${tabId}-page-info`).textContent = `第 ${state.currentPage} / ${state.totalPages} 页`;
+            document.getElementById(`${tabId}-prev-btn`).disabled = state.currentPage <= 1;
+            document.getElementById(`${tabId}-next-btn`).disabled = state.currentPage >= state.totalPages;
+        }
+
+        async function fetchData() {
+            const scrollTops = {};
+            const sliders = document.querySelectorAll('.funding-table-container');
+            sliders.forEach(s => scrollTops[s] = s.scrollLeft);
+
+            const res = await fetch('/api/data');
+            const data = await res.json();
+
+            const cardsDiv = document.getElementById('cards');
+            cardsDiv.innerHTML = `<div class="card"><h3>总资产</h3><p>${data.总资产.toFixed(2)} USDT</p></div>
+                          <div class="card"><h3>总浮动盈亏</h3><p>${data.总浮动盈亏.toFixed(2)} USDT</p></div>`;
+
+            const stakingOpenAmountTotal = data.质押.持仓.reduce((sum, p) => sum + p.持仓价值, 0).toFixed(2);
+            const arbitrageOpenAmountTotal = data.套利.持仓.reduce((sum, p) => sum + p.持仓价值, 0).toFixed(2);
+
+            const totalsDiv = document.createElement('div');
+            totalsDiv.classList.add('card');
+            totalsDiv.innerHTML = `<h3>持仓价值总计</h3>
+                          <p>质押：${stakingOpenAmountTotal} USDT</p>
+                          <p>套利：${arbitrageOpenAmountTotal} USDT</p>`;
+            cardsDiv.appendChild(totalsDiv);
+
+            renderDailyAssetChart();
+
+            currentData['质押'].持仓 = data.质押.持仓;
+            currentData['套利'].持仓 = data.套利.持仓;
+
+            checkPositionAlerts([...data.质押.持仓, ...data.套利.持仓], diffMonitorData);
+
+            ['质押', '套利'].forEach(type => {
+                const tabData = data[type];
+                const tabId = type === '质押' ? 'staking' : 'arbitrage';
+                renderPositionsTable(type, tabData.持仓);
+
+                const ctx = document.getElementById(tabId + 'Chart').getContext('2d');
+                const datasets = [];
+
+                // Build a global x-axis to avoid misaligned series when symbols have different day ranges.
+                const allLabelSet = new Set();
+                for (const symbol in tabData.资金费率折线图) {
+                    const series = tabData.资金费率折线图[symbol] || {};
+                    (series.labels || []).forEach(d => allLabelSet.add(d));
+                }
+                const labels = Array.from(allLabelSet).sort(); // 'YYYY-MM-DD' lexical sort works
+
+                for (const symbol in tabData.资金费率折线图) {
+                    if (!symbolColors[symbol]) symbolColors[symbol] = getRandomColor();
+
+                    const series = tabData.资金费率折线图[symbol] || {};
+                    const seriesLabels = series.labels || [];
+                    const seriesValues = series.values || [];
+                    const valueByDay = new Map();
+                    for (let i = 0; i < Math.min(seriesLabels.length, seriesValues.length); i++) {
+                        valueByDay.set(seriesLabels[i], seriesValues[i]);
+                    }
+
+                    // Keep missing days as null so each symbol starts from its first day,
+                    // and gaps are shown instead of being filled by carry-forward.
+                    const alignedValues = labels.map(d => (valueByDay.has(d) ? valueByDay.get(d) : null));
+
+                    datasets.push({
+                        label: symbol.replace(/USDT$/, ''),
+                        data: alignedValues,
+                        borderColor: symbolColors[symbol],
+                        fill: false,
+                        tension: 0.3
+                    });
+                }
+                if (window[tabId + 'ChartObj']) window[tabId + 'ChartObj'].destroy();
+                window[tabId + 'ChartObj'] = new Chart(ctx, { type: 'line', data: { labels, datasets }, options: { responsive: true, plugins: { legend: { position: 'bottom' } } } });
+
+                const dailyThead = document.querySelector(`#${tabId} .funding-table thead tr.funding-header`);
+
+                const allSymbolsSet = new Set();
+                tabData.每日资金费率明细 && Object.values(tabData.每日资金费率明细).forEach(dayData => {
+                    Object.keys(dayData).forEach(s => allSymbolsSet.add(s));
+                });
+                const sortedSymbols = sortSymbols(Array.from(allSymbolsSet));
+
+                dailyThead.innerHTML = `<th>日期</th><th>当日总收支</th>` + sortedSymbols.map(s => `<th>${s.replace(/USDT$/, '')}</th>`).join('');
+
+                const dailyMap = tabData.每日资金费率明细 || {};
+                // 按日期降序排列（最新的在前）
+                const allRows = Object.entries(dailyMap).sort((a, b) => b[0].localeCompare(a[0]));
+
+                // 存储分页数据
+                fundingTableData[tabId].allRows = allRows;
+                fundingTableData[tabId].sortedSymbols = sortedSymbols;
+                fundingTableData[tabId].totalPages = Math.ceil(allRows.length / ROWS_PER_PAGE) || 1;
+                fundingTableData[tabId].currentPage = 1;
+
+                // 渲染第一页
+                renderFundingTablePage(tabId);
+            });
+            sliders.forEach(s => s.scrollLeft = scrollTops[s]);
+        }
+
+        function setupSortListeners() {
+            document.querySelectorAll('.positions-table th.sortable').forEach(header => {
+                header.addEventListener('click', function () {
+                    const tabId = this.closest('.tab-content').id;
+                    const sortKey = this.getAttribute('data-sort-key');
+                    let currentDir = sortState[tabId].dir;
+                    let newDir = 'asc';
+                    if (sortState[tabId].key === sortKey) {
+                        newDir = currentDir === 'asc' ? 'desc' : 'asc';
+                    }
+                    sortState[tabId] = { key: sortKey, dir: newDir };
+                    const type = tabId === 'staking' ? '质押' : '套利';
+                    renderPositionsTable(type, currentData[type].持仓);
+                });
+            });
+        }
+
+        // 分页按钮事件绑定
+        function setupPaginationListeners() {
+            ['staking', 'arbitrage'].forEach(tabId => {
+                document.getElementById(`${tabId}-prev-btn`).addEventListener('click', () => {
+                    if (fundingTableData[tabId].currentPage > 1) {
+                        fundingTableData[tabId].currentPage--;
+                        renderFundingTablePage(tabId);
+                    }
+                });
+                document.getElementById(`${tabId}-next-btn`).addEventListener('click', () => {
+                    if (fundingTableData[tabId].currentPage < fundingTableData[tabId].totalPages) {
+                        fundingTableData[tabId].currentPage++;
+                        renderFundingTablePage(tabId);
+                    }
+                });
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', setupSortListeners);
+        document.addEventListener('DOMContentLoaded', renderDailyAssetChart);
+        document.addEventListener('DOMContentLoaded', setupDiffMonitorInteractions);
+        document.addEventListener('DOMContentLoaded', setupPaginationListeners);
+
+        let diffMonitorData = [];
+        let diffMonitorDisplayData = [];
+        let diffMonitorSearchTerm = '';
+        let diffMonitorSortState = { key: '溢价指数', dir: 'asc' };
+
+
+        // 全局缓存对象，用于存储上一次有效的非0数据
+        let diffMonitorCache = {};
+
+
+
+        async function fetchDiffMonitorData() {
+            try {
+                const res = await fetch('/api/diff_monitor');
+                const data = await res.json();
+                const rawData = data.data || [];
+
+                rawData.forEach(item => {
+                    const symbol = item.合约;
+
+                    // 初始化该币种的缓存
+                    if (!diffMonitorCache[symbol]) {
+                        diffMonitorCache[symbol] = { oi: 0, risk: 0 };
+                    }
+
+                    // --- 核心逻辑：OI (合约价值) 数据清洗 ---
+                    let currentOI = parseFloat(item.合约价值);
+                    // 设定一个阈值(比如1000U)，大于此值视为有效数据，更新缓存
+                    if (!isNaN(currentOI) && currentOI > 1000) {
+                        diffMonitorCache[symbol].oi = currentOI;
+                    }
+                    // 如果当前数据无效(为0或极小)，但缓存里有值，则恢复为缓存值
+                    else if (diffMonitorCache[symbol].oi > 0) {
+                        item.合约价值 = diffMonitorCache[symbol].oi;
+                    }
+
+                    // --- 核心逻辑：风险金 数据清洗 ---
+                    let currentRisk = parseFloat(item.风险金);
+                    if (!isNaN(currentRisk) && currentRisk > 1000) {
+                        diffMonitorCache[symbol].risk = currentRisk;
+                    }
+                    else if (diffMonitorCache[symbol].risk > 0) {
+                        item.风险金 = diffMonitorCache[symbol].risk;
+                    }
+
+                    // --- 计算风险系数 (此时使用的是清洗后的数据) ---
+                    // 公式：(合约价值 / 风险金) - 1
+                    // 取最终用于显示的数值进行计算
+                    const finalOI = parseFloat(item.合约价值) || 0;
+                    const finalRisk = parseFloat(item.风险金) || 0;
+
+                    if (finalRisk > 0 && finalOI > 0) {
+                        item.risk_coefficient = (finalOI / finalRisk) - 1;
+                    } else {
+                        item.risk_coefficient = -9999; // 沉底
+                    }
+                });
+
+                diffMonitorData = rawData;
+                checkPositionAlerts([...currentData['质押'].持仓, ...currentData['套利'].持仓], rawData);
+                applyDiffMonitorFilterAndSort();
+            } catch (error) { console.error("获取价差监控数据失败:", error); }
+        }
+
+        function applyDiffMonitorFilterAndSort() {
+            let filtered = diffMonitorData;
+
+            // 1. 搜索过滤
+            if (diffMonitorSearchTerm.trim()) {
+                const searchLower = diffMonitorSearchTerm.trim().toUpperCase();
+                filtered = diffMonitorData.filter(item => {
+                    const symbol = item.合约.replace(/USDT$/, '').toUpperCase();
+                    return symbol.includes(searchLower);
+                });
+            }
+
+            // 2. 排序逻辑 (通用化)
+            filtered = [...filtered].sort((a, b) => {
+                // 优先逻辑：如果是按"溢价指数"排序，且有负溢价的质押币种，依然置顶 (保留原有逻辑)
+                if (diffMonitorSortState.key === '溢价指数') {
+                    const aIsNegativeStaking = a.is_staking && a.溢价指数 !== null && a.溢价指数 < 0;
+                    const bIsNegativeStaking = b.is_staking && b.溢价指数 !== null && b.溢价指数 < 0;
+                    if (aIsNegativeStaking && !bIsNegativeStaking) return -1;
+                    if (!aIsNegativeStaking && bIsNegativeStaking) return 1;
+                }
+
+                // 获取用于排序的值
+                const key = diffMonitorSortState.key;
+                let valA = a[key];
+                let valB = b[key];
+
+                // 处理 null/undefined 为极小值或极大值
+                if (valA === null || valA === undefined) valA = -Infinity;
+                if (valB === null || valB === undefined) valB = -Infinity;
+
+                // 执行排序
+                if (diffMonitorSortState.dir === 'asc') {
+                    return valA - valB;
+                } else {
+                    return valB - valA;
+                }
+            });
+
+            diffMonitorDisplayData = filtered;
+            renderDiffMonitorTable();
+        }
+
+        function renderDiffMonitorTable() {
+            const tbody = document.getElementById('diff-monitor-tbody');
+            tbody.innerHTML = '';
+
+            if (diffMonitorDisplayData.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; padding: 20px;">暂无数据</td></tr>';
+                return;
+            }
+
+            diffMonitorDisplayData.forEach(item => {
+                const tr = document.createElement('tr');
+
+                // 高亮逻辑
+                const isHighlighted = item.is_staking && item.溢价指数 !== null && item.溢价指数 < 0;
+                if (isHighlighted) tr.classList.add('highlight-row');
+
+                const contractName = item.合约.replace(/USDT$/, '');
+
+                // 溢价指数显示逻辑
+                let premiumDisplay = '--', premiumClass = '';
+                if (item.溢价指数 !== null) {
+                    premiumDisplay = item.溢价指数.toFixed(2) + '%';
+                    if (item.溢价指数 < 0) premiumClass = 'text-red';
+                    else if (item.溢价指数 > 0) premiumClass = 'text-green';
+                }
+
+                // 定义并格式化 OI 和 风险金
+                const oiDisplay = formatBigNumber(item.合约价值);
+                const riskDisplay = formatBigNumber(item.风险金);
+
+                // 格式化风险系数
+                let ratioDisplay = '--';
+                let ratioClass = '';
+                if (item.risk_coefficient > -9000) {
+                    ratioDisplay = item.risk_coefficient.toFixed(2);
+                    // 数值越大越危险，标记为红色；否则绿色
+                    if (item.risk_coefficient > 0) ratioClass = 'text-red';
+                    else ratioClass = 'text-green';
+                }
+
+                tr.innerHTML = `
+                    <td style="cursor: pointer; color: #1e90ff; font-weight: bold; user-select: none;" title="点击搜索此合约">${contractName}</td>
+                    <td>${item.价格指数 ? item.价格指数.toFixed(6) : '--'}</td>
+                    <td>${item.合约价格 ? item.合约价格.toFixed(6) : '--'}</td>
+                    <td class="${premiumClass}" style="cursor: pointer;">${premiumDisplay}</td>
+                    
+                    <td style="font-weight: bold;">${oiDisplay}</td>
+                    <td style="font-weight: bold;">${riskDisplay}</td>
+                    
+                    <!-- 风险系数单元格 -->
+                    <td class="${ratioClass}" style="font-weight: bold;">${ratioDisplay}</td>
+                    
+                    <td>${item.ADL}</td>`;
+
+                // 绑定点击搜索事件
+                const contractCell = tr.querySelector('td:first-child');
+                contractCell.addEventListener('click', () => {
+                    const symbol = contractName;
+                    const searchInputElem = document.getElementById('diff-monitor-search');
+                    if (searchInputElem) searchInputElem.value = symbol;
+                    diffMonitorSearchTerm = symbol;
+                    applyDiffMonitorFilterAndSort();
+                });
+                contractCell.addEventListener('mouseenter', () => contractCell.style.textDecoration = 'underline');
+                contractCell.addEventListener('mouseleave', () => contractCell.style.textDecoration = 'none');
+
+                tbody.appendChild(tr);
+            });
+
+            updateDiffMonitorSortIndicator();
+        }
+
+        function updateDiffMonitorSortIndicator() {
+            document.querySelectorAll('#diff-monitor-view .sortable').forEach(th => {
+                th.classList.remove('active-sort');
+                th.removeAttribute('data-sort-dir');
+            });
+
+            // 找到当前正在排序的列
+            const currentHeader = document.querySelector(`#diff-monitor-view .sortable[data-sort-key="${diffMonitorSortState.key}"]`);
+            if (currentHeader) {
+                currentHeader.classList.add('active-sort');
+                currentHeader.setAttribute('data-sort-dir', diffMonitorSortState.dir);
+            }
+        }
+
+        let searchInput;
+        function setupDiffMonitorInteractions() {
+            searchInput = document.getElementById('diff-monitor-search');
+            const searchBtn = document.getElementById('diff-monitor-search-btn');
+            const clearBtn = document.getElementById('diff-monitor-clear-btn');
+
+            searchBtn.addEventListener('click', () => { diffMonitorSearchTerm = searchInput.value; applyDiffMonitorFilterAndSort(); });
+            searchInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') { diffMonitorSearchTerm = searchInput.value; applyDiffMonitorFilterAndSort(); } });
+            clearBtn.addEventListener('click', () => { searchInput.value = ''; diffMonitorSearchTerm = ''; applyDiffMonitorFilterAndSort(); });
+
+            // 通用排序监听：给所有带有 sortable 类的 th 绑定事件
+            const sortHeaders = document.querySelectorAll('#diff-monitor-view .sortable');
+            sortHeaders.forEach(header => {
+                header.addEventListener('click', function () {
+                    const key = this.getAttribute('data-sort-key');
+
+                    if (diffMonitorSortState.key === key) {
+                        // 如果点击的是当前排序列，切换方向
+                        diffMonitorSortState.dir = diffMonitorSortState.dir === 'asc' ? 'desc' : 'asc';
+                    } else {
+                        // 如果点击新列，重置为降序 (通常看数值大的比较多)
+                        diffMonitorSortState.key = key;
+                        diffMonitorSortState.dir = 'desc';
+                    }
+                    applyDiffMonitorFilterAndSort();
+                    updateDiffMonitorSortIndicator();
+                });
+            });
+        }
+
+        fetchData();
+        setInterval(fetchData, 61000);
+        setInterval(fetchDiffMonitorData, 500);
+
+        document.querySelectorAll('.funding-table-container').forEach(slider => {
+            let isDown = false, startX, scrollLeft;
+            slider.addEventListener('mousedown', e => { isDown = true; startX = e.pageX - slider.offsetLeft; scrollLeft = slider.scrollLeft; slider.style.cursor = 'grabbing'; });
+            slider.addEventListener('mouseleave', () => { isDown = false; slider.style.cursor = 'grab'; });
+            slider.addEventListener('mouseup', () => { isDown = false; slider.style.cursor = 'grab'; });
+            slider.addEventListener('mousemove', e => { if (!isDown) return; e.preventDefault(); const x = e.pageX - slider.offsetLeft; const walk = (x - startX); slider.scrollLeft = scrollLeft - walk; });
+        });
+    </script>
+</body>
+
+</html>
